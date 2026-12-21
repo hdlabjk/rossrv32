@@ -1,114 +1,84 @@
-# bd0 デザイン作業記録 (2026-12-20)
+# bd0 デザイン作業記録 (2026-12-21)
 
-対象デバイス: XC7A35T-1CPG236C (`xc7a35tcpg236-1`)
-Vivado プロジェクト: `rv0/rv0.xpr`、Block Design: `bd0`
+対象デバイス: XC7A35T-1CPG236C (`xc7a35tcpg236-1`)、ボード指定なし
+Vivado: 2025.2
+Vivado プロジェクト: `rv1/rv1.xpr`、Block Design: `bd0`
+（前回 2026-12-20 の rv0 の記録は git の履歴 `335f2a1` を参照）
 
 ## 指示と作業内容
 
-1. **Vivado プロジェクト rv0 / block design bd0 の作成**
-   - `create_project rv0 ./rv0 -part xc7a35tcpg236-1`、`create_bd_design bd0`。
+1. **workspace**: 指定の `c:\cygwin\...` は存在しないため、`C:\cygwin64\home\kikkawa\src\rossrv32` を使用。
 
-2. **picorv32 を GitHub から clone**
-   - `YosysHQ/picorv32` を `rossrv32/picorv32` へ clone (Cygwin git, commit `ef203c2`)。
+2. **Vivado プロジェクト rv1 / block design bd0 の作成**
+   - `create_project rv1 ./rv1 -part xc7a35tcpg236-1`、`create_bd_design bd0`。
 
-3. **picorv32/picorv32.v をプロジェクトに追加**
+3. **picorv32.v の追加**: `picorv32/` は既存のため clone せず、`picorv32/picorv32.v` を参照で追加。
 
-4. **BRAM 2 個 (rami, ramd) の作成と picorv32 lookahead 接続**
-   - Block Memory Generator: Single Port RAM, Stand_Alone, 32bit x 1024 word, byte write enable,
-     出力レジスタなし (読み出しレイテンシ 1)。
-   - rami: `src/rami.coe`, 残りを `0x0000006f` で埋める。ramd: `src/ramd.coe`, 残りを `0x0` で埋める。
-   - アドレス (確認の上 4KB に決定): rami `0x0000_0000-0x0000_0FFF`, ramd `0xFFFF_F000-0xFFFF_FFFF`。
-   - STACKADDR は設定しない。
+4. **クロックとリセット**
+   - `clk_wiz_0`: 入力 100MHz (`clk_in1`)、出力 `clk_out1` 200MHz、High アクティブリセット、locked。
+   - `proc_sys_reset_0`: `clk_out1` と locked を受ける。外部ポート `reset` (POLARITY ACTIVE_HIGH) で
+     clk_wiz と proc_sys_reset の両方をリセット。
+   - 以降の IP は `clk_out1` と `peripheral_aresetn`（SmartConnect は `interconnect_aresetn`）を使用。
 
-5. **進め方の指定**: 数ステップに分けて設計。validate・動作検証はデザイン終了まで行わない。
-   bd は指示毎に同じ名前で保存。
+5. **BRAM rami / ramd と look-ahead デコーダ**
+   - Block Memory Generator: Stand_Alone, Single Port RAM, 32bit x 1024 word, バイト書き込み,
+     出力レジスタなし (レイテンシ 1)。
+   - rami: `src/rami.coe`、残りを `0x0000006f`。ramd: `src/ramd.coe`、残りを `0x0`。
+   - デコーダ `rv1_bram_dec` (`bram_dec`): rami `0x0000_0000-0x0000_0FFF` (読み出し専用、書き込み要求は
+     `rami_wr_req`)、ramd `0xFFFF_F000-0xFFFF_FFFF`。
 
-6. **SmartConnect の追加**: `smartconnect_0` (S00_AXI x1, M00-M03_AXI x4)。
+6. **SmartConnect**: `smartconnect_0` (S00_AXI x1, M00-M04_AXI x5)。
 
-7. **コア部分の構成**: picorv32 → picorv32_axi_adapter → picorv32_axi_connector → SmartConnect。
-   `0x8000_0000-0xBFFF_FFFF` のみ AXI へ。それ以外は mem_ready をマスク。割り込みなし。
+7. **コア接続**: cpu → `axi_decode` (`rv_axi_glue`, `0x8000_0000-0xBFFF_FFFF` のみ通す) →
+   `axi_adapter` → `axi_connector` → SmartConnect S00_AXI。
 
-8. **構成の修正**
-   - BRAM glue は AXI につながず、clock/reset 以外は picorv32 にのみ接続。
-   - AXI アドレスの glue は別モジュールにして picorv32 と picorv32_axi_adapter の間に挟む。
-   - AXI と BRAM の調停: アドレスが BRAM 範囲になったサイクルで ena をアクティブにし、
-     次のサイクルで mem_rdata を BRAM の dout に mux で切り替える。
-   - mux と ena の FSM を含むモジュールを作り、ena / axi_rdata / BRAM dout を入力する。
+8. **rdata 振り分け**: `rdata_mux` (`rv_mem_mux`)。BRAM の ena が立った次のサイクルで BRAM の dout を選択。
+   BRAM とデコーダ間は dout 分岐のため個別信号で接続。
 
-9. **Clocking Wizard / System Reset の追加**
-   - `clk_wiz_0`: 100MHz 入力、200MHz 出力、非同期 High アクティブリセット、locked 出力。
-   - `rst_sys_0` (proc_sys_reset): 200MHz と locked を受ける。
-   - 外部リセット `reset` (High アクティブ) 1 本を clk_wiz と rst_sys の両方が直接受ける。
-   - その他の IP は clk_out1 (200MHz) と rst_sys のリセットを使用。
+9. **割り込み**: `ENABLE_IRQ=1`, `ENABLE_IRQ_TIMER=0`。irq[0] = `trap`、irq[1] = `rv1_irq1_glue`
+   (`rami_wr_req` と `mem_la_write`)、irq[31:2] = 0 (`irq_concat`, `irq_unused`)。eoi は未接続。
 
-10. **GPIO 4 個の追加**
-    - `gpio_0`-`gpio_3` (AXI GPIO, 8bit 双方向) を M00-M03 に接続、信号は外部ポート `gpio0`-`gpio3`。
-    - アドレス: `0x8000_0000` / `0x8001_0000` / `0x8002_0000` / `0x8003_0000` (各 64KB)。
-    - picorv32_axi_connector の adapter 側を AXI インターフェースから外し (X_INTERFACE_IGNORE)、
-      `axi_connector/m_axi` を CPU 側の唯一の AXI アドレス空間にした。
+10. **スレーブ BRAM**: `axi_bram_ctrl_0` (シングルポート、32bit) + `rama` (Stand_Alone、`src/rama.coe`、残り 0)。
+    コントローラの `bram_addr_a[11:2]` を `rama_addr_slice` (xlslice) で接続し、他は個別接続。
+    アドレス `0x8000_0000` / 4KB。
 
-11. **ソースの整理**
-    - `src/picorv32_axi_connector.v`: connector 単体。
-    - `src/glue.v`: `rv_bram_glue`, `rv_axi_glue`, `rv_mem_mux` の 3 モジュール。
+11. **スレーブ GPIO**: `axi_gpio_0`-`axi_gpio_3` (8bit 双方向)、外部ポート `gpio_0`-`gpio_3`、
+    アドレス `0x9000_0000` / `0x9000_1000` / `0x9000_2000` / `0x9000_3000` (各 4KB)。
+    未割り当て領域を止める `rv1_axi_mapped_filter` (`axi_mapped_filter`) を axi_decode と adapter の間に追加。
 
-12. **未接続端子の確認**: 要接続の端子なし (未使用出力と既定値で良い入力のみ)。
+12. **ソースの整理**
+    - `src/picorv32_axi_connector.v`: connector のみ。
+    - `src/glue.v`: `rv1_bram_dec`, `rv_axi_glue`, `rv_mem_mux`, `rv1_irq1_glue`, `rv1_axi_mapped_filter`,
+      `picorv32_axi_adapter_wrap`（ほかに未使用の `rv_bram_glue`）。
 
-13. **デザイン終了 → validate とシミュレーション**
-    - validate: エラー 0。警告 1 件 (`/axi_adapter/mem_axi` の不完全アドレスパス。adapter を
-      ピン単位で接続しているためで実害なし) を残す。
-    - シミュレーション: `$readmem` は使わず `rami.coe` の初期値のみで実行し、接続を確認。
+13. **validate とシミュレーション**
+    - 未接続だった `cpu/pcpi_wr`, `pcpi_rd`, `pcpi_wait`, `pcpi_ready` を xlconstant で 0 に固定。
+    - テストベンチ `rv1/rv1.srcs/sim_1/new/tb_bd0.v` (bd0_wrapper、100MHz、reset 100ns 後に解除、2us)。
+    - XSim で 2us まで実行できることを確認（結果の分析は行っていない）。
 
-## 最終構成
+14. **AXI マスターの属性の修正（Address Editor の観点）**
+    - connector の SmartConnect 側を、Language Template 形式の属性でインターフェース `CPUAXI`
+      (aximm, master, AXI4-Lite 32bit) として定義。adapter 側の `s_axi_*` は X_INTERFACE_IGNORE。
+    - インターフェース名変更でアドレス割り当てが外れたため、`CPUAXI` に 5 領域を再割り当て。
+    - `picorv32_axi_adapter` には属性が無く、ポート名から AXI マスター `mem_axi` が推測されていた。
+      このため Address Editor で CPUAXI が Incomplete に表示され、validate で BD 41-2670 が出ていた。
+    - 切り分けとして `picorv32.v` に一時的に X_INTERFACE_IGNORE を付けて解消を確認した後、元に戻した。
+    - 恒久対策として薄いラッパー `picorv32_axi_adapter_wrap` を追加し、AXI 側 17 ポートに
+      X_INTERFACE_IGNORE を付けて `axi_adapter` を差し替え（26 本の接続を照合して維持）。
+    - Address Editor: CPU 側マスターは `/axi_connector/CPUAXI` のみ、Incomplete / Unassigned なし、編集可能。
+      0x0000_0000 への変更テストも可能だった（その後元に戻した）。
+    - GUI 操作中に Vivado が 1 回終了したため、GUI モードで再起動して作業を継続。
 
-```
-clk(100MHz) ─ clk_wiz_0 ─ clk_out1(200MHz) ─ 全 IP
-reset ─┬─ clk_wiz_0/reset
-       └─ rst_sys_0/ext_reset_in ─ peripheral_aresetn / interconnect_aresetn
+15. **最終状態**
+    - アドレス: `axi_bram_ctrl_0` 0x8000_0000 / 4KB、`axi_gpio_0`-`3` 0x9000_0000-0x9000_3000 / 各 4KB。
+    - モジュール参照の Stale 0 件。validate の警告は Data2Mem の 1 件のみ（許容）。
+    - シミュレーションは 2us まで実行可能。
 
-                 ┌─ mem_glue (rv_bram_glue) ─ rami / ramd (ena, wea, addra, dina)
-cpu (picorv32) ──┤  mem_la_*                        │ ena, douta
-                 │                                  ▼
-                 │                     mem_mux (rv_mem_mux) ─► cpu.mem_ready / mem_rdata
-                 │                                  ▲ axi_ready / axi_rdata
-                 └─ axi_glue (rv_axi_glue) ─► axi_adapter ─► axi_connector ─► smartconnect_0
-                                                                                 ├ M00 ─ gpio_0 ─ gpio0
-                                                                                 ├ M01 ─ gpio_1 ─ gpio1
-                                                                                 ├ M02 ─ gpio_2 ─ gpio2
-                                                                                 └ M03 ─ gpio_3 ─ gpio3
-```
+## 残課題（保留）
 
-| 領域 | アドレス |
-|---|---|
-| rami (プログラム) | `0x0000_0000 - 0x0000_0FFF` |
-| AXI (GPIO) | `0x8000_0000 - 0xBFFF_FFFF` (GPIO は `0x8000_0000 - 0x8003_FFFF`) |
-| ramd (スタック/ヒープ) | `0xFFFF_F000 - 0xFFFF_FFFF` |
-
-外部ポート: `clk`, `reset`, `trap`, `gpio0`-`gpio3` (トップは `bd0_wrapper`)。
-
-## 検証結果
-
-`sim/tb_bd0.v` (bd0_wrapper 全体、100MHz 入力、20us):
-
-- MMCM lock 後に CPU リセット解除、`0x0` の `jal` で `0x20` へ。
-- `0x40`/`0x44` をロード (`0fc31111`, `013c2222`)、OR した `0fff3333` を `0x48` にストアし読み戻し一致。
-- `0x3c` の無限ループに到達。trap なし、停止アクセスなし。
-- BRAM アクセスは lookahead により 1 サイクルで応答。
-
-## ファイル
-
-| ファイル | 内容 |
-|---|---|
-| `rv0/rv0.xpr` | Vivado プロジェクト |
-| `rv0/rv0.srcs/sources_1/bd/bd0/bd0.bd` | Block Design |
-| `src/glue.v` | rv_bram_glue / rv_axi_glue / rv_mem_mux |
-| `src/picorv32_axi_connector.v` | AXI 接続モジュール |
-| `src/rami.coe`, `src/ramd.coe` | BRAM 初期値 |
-| `sim/tb_bd0.v` | テストベンチ (sim_1 のトップ) |
-| `picorv32/` | YosysHQ/picorv32 (clone) |
-
-## 残課題
-
-- 200MHz でのタイミングは未確認 (lookahead の組み合わせ経路が厳しい可能性)。
-- XDC (clk, reset, trap, gpio0-3 のピン割り当て) は未作成。
-- GPIO は後でつなぎ直す予定。
-- `ramd.coe` の内容は現在 `rami.coe` と同じ。
+- `rami.coe` が先頭 1 語しか反映されない（行末コメントの ';' がベクタ終端として扱われるためと推定）。
+- 割り込みハンドラなどソフト側の対応、`trap` を割り込みに使う仕様の扱い、IRQ1 と内部例外（EBREAK など）の共用。
+- 未割り当てアドレスアクセス時に CPU が停止する（応答しない）。
+- 200MHz では動作しない見込み（コア構成とパイプライン段数の検討が必要）。
+- AXI のエラー応答（BRESP/RRESP）を CPU に通知していない。
+- ピン制約が未設定。

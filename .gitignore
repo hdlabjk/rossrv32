@@ -2,3 +2,7 @@ rv*/
 sim/
 picorv32/
 *~
+.ip*/
+.vivado*/
+vivado*
+
