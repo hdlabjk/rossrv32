@@ -37,7 +37,7 @@
 | ---- | ---- |
 | workspace 設定| workspace を c:\cygwin\user\kikkawa\src\rossrv32 にします。|
 | プロジェクト作成| XC7A35T-1CPG236Cを使ったデザインを作成します。vivadoのプロジェクトrv1 を作成し、block design bd0 を準備してください。数ステップに分けてデザインを行います。validate、動作検証はデザイン終了を終了するまで待ってください。bd は指示毎に同じ名前で保存してください。|
-| rsic-v コアdownload | github から picorv32 をclone してください。picorv32/picorv32.v をプロジェクトに追加してください。|
+| rsic-v コアdownload | picorv32 ディレクトリが無いのであればgithub から picorv32 をclone してください。picorv32/picorv32.v をプロジェクトに追加してください。|
 | クロック | clock wizard を追加し、100MHz 入力、200MHz 出力にします。clock wizard は、非同期high でリセット。system reset module を追加し、clock wizard の200MHz, locked を受けます。外部リセット信号でclock wizard, system reset をリセットします。今後IPを追加した時には、200MHzのクロックを供給し、system reset からリセット信号を供給します。これから作成するデザインは200MHz では動作しないと思われる。その部分の対処は後で行う。 |
 | SRAM | BRAMを２つ作成します。それぞれシングルポート、data 32bit、1K word、BRAM コアの出力を直接使う構成にします。名前は、rami, ramd とし、rami には初期値として、rami.coe を使います。rami.coe では値が設定できない部分は、0x0000_006f ( jmp PC+0)で埋めます。ramdはramd.coe を初期値として設定できない部分は0x0000_0000 で埋めます。rami をプログラム領域として使い、picorv32 の0x0000_0000 から0x0000_03ff に接続、ramd はスタック、ヒープとして使い、picorv32 の0xffff_f000 - 0xffff_ffff に接続。picorv32 のaddress lookahead を使います。risc-v core <=> BRAM 部分のアドレスデコード処理をpicorv32 と BRAM の間に挟むモジュールにします。rami はread only にします。 |
 |AXIバス| Xilinx smartconnector を１つ作成します。構成は、CPUに繋がるスレーブ側ポート１つと、I/Oに繋がるマスター側ポートを5個準備します。 |
