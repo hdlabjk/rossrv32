@@ -36,15 +36,18 @@
 | 概要 | プロンプト |
 | ---- | ---- |
 | workspace 設定| workspace を c:\cygwin\user\kikkawa\src\rossrv32 にします。|
-| プロジェクト作成| XC7A35T-1CPG236Cを使ったデザインを作成します。vivadoのプロジェクトrv0 を作成し、block design bd0 を準備してください。数ステップに分けてデザインを行います。validate、動作検証はデザイン終了を終了するまで待ってください。bd は指示毎に同じ名前で保存してください。|
+| プロジェクト作成| XC7A35T-1CPG236Cを使ったデザインを作成します。vivadoのプロジェクトrv1 を作成し、block design bd0 を準備してください。数ステップに分けてデザインを行います。validate、動作検証はデザイン終了を終了するまで待ってください。bd は指示毎に同じ名前で保存してください。|
 | rsic-v コアdownload | github から picorv32 をclone してください。picorv32/picorv32.v をプロジェクトに追加してください。|
-| クロックデザイン| clock wizard を追加し、100MHz 入力、200MHz 出力にします。clock wizard は、非同期high でリセット。system reset module を追加し、clock wizard の200MHz, locked を受ける。clock wizard, system reset は１つの外部リセット信号をそれぞれ直接受ける。それ以外のIPは、clock wizard からクロックを受け取り、system reset からリセット信号を受けます。これから作成するデザインは200MHz では動作しないと思われる。その部分の対処は後で行う。|
-| SRAMデザイン| BRAMを２つ作成します。それぞれシングルポート、data 32bit、1K word、BRAM コアの出力を直接使う構成にします。名前は、rami, ramd とし、rami には初期値として、rami.coe を使います。rami.coe では値が設定できない部分は、0x0000_006f ( jmp PC+0)で埋めます。ramdはramd.coe を初期値として設定できない部分は0x0000_0000 で埋めます。rami をプログラム領域として使い、picorv32 の0x0000_0000 から0x0000_03ff に接続、ramd はスタック、ヒープとして使い、picorv32 の0xffff_f000 - 0xffff_ffff に接続。picorv32 のaddress lookahead を使います。risc-v core <=> BRAM 部分のアドレスデコード処理をpicorv32 と BRAM の間に挟むモジュールにします。|
-|AXIデザイン| Xilinx smartconnector を１つ作成します。構成は、CPUに繋がるスレーブ側ポート１つと、I/Oに繋がるマスター側ポートを４つ準備します。|
-|コア接続デザイン|コア部分をつぎのようにします。picorv32.v に含まれる module picorv32 と、module picorv32_axi_adapterとxilinx のsmartconnect とに繋がるように端子名、属性を追加するための接続モジュールを  picorv32_axi_connectorを作成しその３つをシリーズに接続します。picorv のアドレスの0x8000_0000 から0xbfff_ffff までを２つのモジュールを介してAXI に接続。アドレスがそれ以外の場合は、mem_ready をマスクします。picorv32 への割り込みは無し。risc-v <=> axi_adaptor 部分のアドレスデコード処理はBRAMのデコードとは独立したモジュールにします。data のコンフリクトは次のステップで解決します。|
-| rdataデザイン|AXIとBRAMのコンフリクトは以下のように解決。picorvのアドレスが有効で、アドレス範囲が BRAM のアドレス範囲になったそのサイクルで BRAM の ena をアクティブにする。BRAM のena がアクティブである次のサイクルは、mem_rdata はBRAM のdoutをmux で選択する。本作業で作成したrdata のコンフリクト解消mux部分を新たにmodule として作成。|
-|スレーブデザイン|マスタ側には、４つのGPIO を繋ぎ、それぞれ8ビット双方向にします。GPIOの8bitの信号はプライマリ入出力にする。|
+| クロック | clock wizard を追加し、100MHz 入力、200MHz 出力にします。clock wizard は、非同期high でリセット。system reset module を追加し、clock wizard の200MHz, locked を受けます。外部リセット信号でclock wizard, system reset をリセットします。今後IPを追加した時には、200MHzのクロックを供給し、system reset からリセット信号を供給します。これから作成するデザインは200MHz では動作しないと思われる。その部分の対処は後で行う。 |
+| SRAM | BRAMを２つ作成します。それぞれシングルポート、data 32bit、1K word、BRAM コアの出力を直接使う構成にします。名前は、rami, ramd とし、rami には初期値として、rami.coe を使います。rami.coe では値が設定できない部分は、0x0000_006f ( jmp PC+0)で埋めます。ramdはramd.coe を初期値として設定できない部分は0x0000_0000 で埋めます。rami をプログラム領域として使い、picorv32 の0x0000_0000 から0x0000_03ff に接続、ramd はスタック、ヒープとして使い、picorv32 の0xffff_f000 - 0xffff_ffff に接続。picorv32 のaddress lookahead を使います。risc-v core <=> BRAM 部分のアドレスデコード処理をpicorv32 と BRAM の間に挟むモジュールにします。rami はread only にします。 |
+|AXIバス| Xilinx smartconnector を１つ作成します。構成は、CPUに繋がるスレーブ側ポート１つと、I/Oに繋がるマスター側ポートを5個準備します。 |
+|コア接続|コア部分をつぎのようにします。picorv32.v に含まれる module picorv32 と、module picorv32_axi_adapterとxilinx のsmartconnect とに繋がるように端子名、属性を追加するための接続モジュールを  picorv32_axi_connectorを作成しその３つをシリーズに接続します。picorv のアドレスの0x8000_0000 から0xbfff_ffff までを２つのモジュールを介してAXI に接続。アドレスがそれ以外の場合は、mem_ready をマスクします。picorv32 への割り込みは後で指示します。risc-v <=> axi_adaptor 部分のアドレスデコード処理はBRAMのデコードとは独立したモジュールにします。data のコンフリクトは次のステップで解決します。picorv32_axi_connectorはaddress editor で正しくAXIマスタとして認識されていますか？|
+| rdata振り分け |AXIとBRAMのコンフリクトは以下のように解決。picorvのアドレスが有効で、アドレス範囲が BRAM のアドレス範囲になったそのサイクルで BRAM の ena をアクティブにする。BRAM のena がアクティブである次のサイクルは、mem_rdata はBRAM のdoutをmux で選択する。本作業で作成したrdata のコンフリクト解消mux部分を新たにmodule として作成。|
+| 割り込み| trap を割り込み要因０、 rami への書き込みを割り込み要因1 とします。それ以外は使いません。割り込み終了はモニタしません。要因0は直接つなげるのでglue logic無し、要因1は、rami のアドレスデコードモジュールの信号とwre に当たるものを入力とする小さなglue logic module として定義。|
+|スレーブ|スレーブには、BRAM と GPIOを接続します。詳細は次の２つのプロンプトで説明します。|
+|スレーブBRAM|BRAMは、シングルポート,データ32bit、1K word, src/rama.coe で初期化残りは０で初期化。アドレスは、0x8000_0000 から。|
+|スレーブGPIO|8bit 双方向とし、GPIOの信号はプライマリ入出力。アドレスは、0x9000_0000,0x9000_1000, 0x9000_2000, 0x9000_3000 からにします。|
 | 結果の保存| BD は後で参照できるように保存されていますか？作成したpicorv32_axi_connectorをsrc/picorv32_axi_connector.v に保存、それ以外の３つのモジュールをsrc/glue.v に保存してください。|
-| 結果の確認 | 接続が必要な端子は全て接続できていますか？validate で確認してください。接続状況をテストしてください。rami.coe に BRAM の接続を確認するコードが入っています。clock, reset 以外の設定無しでsim できるはずです。AXI の動作は今の時点ではテストしません。|
+| 結果の確認 | 接続が必要な端子は全て接続できていますか？validate で確認してください。接続状況をテストしてください。sim が実行できることまで確認してください。sim 結果の分析は必要ありません。|
 |まとめ|今回の作業をprompt/bd0.md に保存。bd0.md に保存する時点までで使用したトークン、実行時間などの使用リソースをprompt/report0.md に保存。そのあと、vivadoを終了し、修了確認後で、VSCode を終了。|
 
