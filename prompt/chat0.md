@@ -35,7 +35,7 @@
 
 | 概要 | プロンプト |
 | ---- | ---- |
-| workspace 設定| workspace を c:\cygwin\user\kikkawa\src\rossrv32 にします。|
+| workspace 設定| workspace を c:\cygwin\home\kikkawa\src\rossrv32 にします。|
 | プロジェクト作成| XC7A35T-1CPG236Cを使ったデザインを作成します。vivadoのプロジェクトrv1 を作成し、block design bd0 を準備してください。数ステップに分けてデザインを行います。validate、動作検証はデザイン終了を終了するまで待ってください。bd は指示毎に同じ名前で保存してください。|
 | rsic-v コアdownload | picorv32 ディレクトリが無いのであればgithub から picorv32 をclone してください。picorv32/picorv32.v をプロジェクトに追加してください。|
 | クロック | clock wizard を追加し、100MHz 入力、200MHz 出力にします。clock wizard は、非同期high でリセット。system reset module を追加し、clock wizard の200MHz, locked を受けます。外部リセット信号でclock wizard, system reset をリセットします。リセットプライマリポートの属性を非同期highリセットにしてください。今後IPを追加した時には、200MHzのクロックを供給し、system reset からリセット信号を供給します。これから作成するデザインは200MHz では動作しないと思われる。その部分の対処は後で行う。 |
