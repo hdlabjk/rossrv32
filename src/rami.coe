@@ -1,21 +1,23 @@
 memory_initialization_radix=16;
-memory_initialization_vector = 0200006f ; jmp 0x20
-memory_initialization_vector = 00000013 ; 0x04 ; NOP
-memory_initialization_vector = 00000013 ; 0x08 ; NOP
-memory_initialization_vector = 00000013 ; 0x0c ; NOP
-memory_initialization_vector = 00000013 ; 0x10 ; NOP
-memory_initialization_vector = 00000013 ; 0x14 ; NOP
-memory_initialization_vector = 00000013 ; 0x18 ; NOP
-memory_initialization_vector = 00000013 ; 0x1c ; NOP
-memory_initialization_vector = fffff2b7 ; lui  t0,0xffff_f	t0 = 0xffff_f <<12
-memory_initialization_vector = 0002a303 ; lw   t1,0(t0)		t1 = t0[0]
-memory_initialization_vector = 0042a383 ; lw   t2,4(t0)		t2 = t0[4>>2]
-memory_initialization_vector = 00736333 ; or   t1,t1,t2		t1 = t1 | t2
-memory_initialization_vector = 0062a423 ; sw   t1,8(t1)		t0[8>>2] = t1 
-memory_initialization_vector = 0002a303 ; lw   t1,0(t0)		t1 = t0[0]
-memory_initialization_vector = 0082a303 ; lw   t1,8(t0)		t1 = t0[8>>2]
-memory_initialization_vector = 800002b7 ; lui  t0,0x8000_0	t0 = 0x8000_0>>12 
-memory_initialization_vector = 0002a303 ; lw   t1,0(t1)		t1 = t0[0]
-memory_initialization_vector = 0062a423 ; sw   t1,8(t0)		t0[8>>2] = t1
-memory_initialization_vector = 0000006f ; jmp  PC+0
-memory_initialization_vector = 0000006f ; jmp  PC+0
+memory_initialization_vector = 0200006f,
+ 00000013,
+ 00000013,
+ 00000013,
+ 00000013,
+ 00000013,
+ 00000013,
+ 00000013,
+ fffff2b7,
+ 0002a303,
+ 0042a383,
+ 00736333,
+ 0062a423,
+ 0002a303,
+ 0082a303,
+ 0002a303,
+ 0062a423,
+ 800002b7,
+ 0002a303,
+ 0062a423,
+ 0000006f,
+ 0000006f;
