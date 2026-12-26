@@ -147,13 +147,78 @@ module glue_invalid_dec (
 
 endmodule
 
+// Converts a level interrupt to a one-clock pulse at its rising edge.
+// The input is sampled by a single register before the edge detection. There is no
+// metastability protection for inputs from another clock domain.
+module glue_oneshot (
+    input  wire clk,
+    input  wire resetn,
+    input  wire level_in,
+    output wire pulse_out
+);
+
+    reg level_d1;
+    reg level_d2;
+
+    always @(posedge clk) begin
+        if (!resetn) begin
+            level_d1 <= 1'b0;
+            level_d2 <= 1'b0;
+        end else begin
+            level_d1 <= level_in;
+            level_d2 <= level_d1;
+        end
+    end
+
+    assign pulse_out = level_d1 && !level_d2;
+
+endmodule
+
 // Maps interrupt sources to the picorv32 irq vector.
-//   0: trap, 3: write to rami, 4: access to an unmapped address
+//   0: trap, 3: write to rami, 4: access to an unmapped address,
+//   5: DRAM calibration complete, 8-11: PMOD A-D GPIO, 12: Ethernet
 // picorv32 raises 1 (illegal instruction, ebreak) and 2 (misaligned access) internally.
+// Level sources (5, 8-11) pass through a one-shot; the Ethernet IP already issues a pulse.
 module glue_irq_dec (
+    (* X_INTERFACE_INFO = "xilinx.com:signal:clock:1.0 clk CLK" *)
+    (* X_INTERFACE_MODE = "slave" *)
+    (* X_INTERFACE_PARAMETER = "ASSOCIATED_RESET resetn" *)
+    input  wire        clk,
+
+    (* X_INTERFACE_INFO = "xilinx.com:signal:reset:1.0 resetn RST" *)
+    (* X_INTERFACE_MODE = "slave" *)
+    (* X_INTERFACE_PARAMETER = "POLARITY ACTIVE_LOW" *)
+    input  wire        resetn,
+
     (* X_INTERFACE_IGNORE = "true" *) input  wire        trap,
     (* X_INTERFACE_IGNORE = "true" *) input  wire        rami_write_err,
     (* X_INTERFACE_IGNORE = "true" *) input  wire        unmapped_err,
+    (* X_INTERFACE_IGNORE = "true" *) input  wire        calib_complete,
+
+    (* X_INTERFACE_INFO = "xilinx.com:signal:interrupt:1.0 gpio_a_irq INTERRUPT" *)
+    (* X_INTERFACE_MODE = "slave" *)
+    (* X_INTERFACE_PARAMETER = "SENSITIVITY LEVEL_HIGH" *)
+    input  wire        gpio_a_irq,
+
+    (* X_INTERFACE_INFO = "xilinx.com:signal:interrupt:1.0 gpio_b_irq INTERRUPT" *)
+    (* X_INTERFACE_MODE = "slave" *)
+    (* X_INTERFACE_PARAMETER = "SENSITIVITY LEVEL_HIGH" *)
+    input  wire        gpio_b_irq,
+
+    (* X_INTERFACE_INFO = "xilinx.com:signal:interrupt:1.0 gpio_c_irq INTERRUPT" *)
+    (* X_INTERFACE_MODE = "slave" *)
+    (* X_INTERFACE_PARAMETER = "SENSITIVITY LEVEL_HIGH" *)
+    input  wire        gpio_c_irq,
+
+    (* X_INTERFACE_INFO = "xilinx.com:signal:interrupt:1.0 gpio_d_irq INTERRUPT" *)
+    (* X_INTERFACE_MODE = "slave" *)
+    (* X_INTERFACE_PARAMETER = "SENSITIVITY LEVEL_HIGH" *)
+    input  wire        gpio_d_irq,
+
+    (* X_INTERFACE_INFO = "xilinx.com:signal:interrupt:1.0 eth_irq INTERRUPT" *)
+    (* X_INTERFACE_MODE = "slave" *)
+    (* X_INTERFACE_PARAMETER = "SENSITIVITY EDGE_RISING" *)
+    input  wire        eth_irq,
 
     (* X_INTERFACE_INFO = "xilinx.com:signal:interrupt:1.0 irq INTERRUPT" *)
     (* X_INTERFACE_MODE = "master" *)
@@ -161,7 +226,27 @@ module glue_irq_dec (
     output wire [31:0] irq
 );
 
-    assign irq = {27'b0, unmapped_err, rami_write_err, 2'b00, trap};
+    wire calib_pulse;
+    wire gpio_a_pulse, gpio_b_pulse, gpio_c_pulse, gpio_d_pulse;
+
+    glue_oneshot os_calib  (.clk(clk), .resetn(resetn), .level_in(calib_complete), .pulse_out(calib_pulse));
+    glue_oneshot os_gpio_a (.clk(clk), .resetn(resetn), .level_in(gpio_a_irq),     .pulse_out(gpio_a_pulse));
+    glue_oneshot os_gpio_b (.clk(clk), .resetn(resetn), .level_in(gpio_b_irq),     .pulse_out(gpio_b_pulse));
+    glue_oneshot os_gpio_c (.clk(clk), .resetn(resetn), .level_in(gpio_c_irq),     .pulse_out(gpio_c_pulse));
+    glue_oneshot os_gpio_d (.clk(clk), .resetn(resetn), .level_in(gpio_d_irq),     .pulse_out(gpio_d_pulse));
+
+    assign irq[0]     = trap;
+    assign irq[2:1]   = 2'b00;
+    assign irq[3]     = rami_write_err;
+    assign irq[4]     = unmapped_err;
+    assign irq[5]     = calib_pulse;
+    assign irq[7:6]   = 2'b00;
+    assign irq[8]     = gpio_a_pulse;
+    assign irq[9]     = gpio_b_pulse;
+    assign irq[10]    = gpio_c_pulse;
+    assign irq[11]    = gpio_d_pulse;
+    assign irq[12]    = eth_irq;
+    assign irq[31:13] = 19'b0;
 
 endmodule
 
