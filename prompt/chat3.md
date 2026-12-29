@@ -4,11 +4,12 @@ rv3/bd3 デザイン作成プロンプト集
 
 |概要|プロンプト|
 |----|----|
-| |デザインの構成を複数プロンプトに分けて指定します。矛盾・間違いについては都度指摘してください。不足分については処理時間・トークン消費を減らすために確認する必要はありません。|
+| | 自己完結型のプロンプト群と設定のデバッグを行っています。既存データの参照は最小に抑えるように。既存ファイルの上書きは確かめる必要はありません。|
+| |デザインの構成を複数プロンプトに分けて指定します。矛盾・間違いについては都度指摘してください。次に行う作業、そのために考慮すべき点、不足分については処理時間・トークン消費を減らすために確認する必要はありません。|
 |IPのRTL変更|RISC-Vで駆動するカスタムマイクコントローラを作成します。RISC-Vコアは、picorv32 を使用します。IPIで作成したIP、picorv32/picorv32.vは変更しない。端子の属性等の追加・変更が必要な場合は、薄いラッパを追加してください。|
 |ポートの属性|端子の属性はツールの推測に任せずにRTLに記述します。必要であれば薄いラッパで囲む。AXI端子の属性は、Language templateで確認してください。|
 |グルーモジュール|グルーロジックはモジュールにします。グルーロジックは、src/glue3.vにまとめて保存してください。|
-|ツール|git、pythonは、cygwin経由で使用してください。cyginは、c:\cygwin64にあります。|
+|ツール|git、pythonは、cygwin経由で使用してください。cygwinは、c:\cygwin64にあります。|
 |保存|BD、グルーロジックのRTLは、プロンプト指示を実行したたびに更新・保存してください。bd3作成用のTCLファイルは、src/bd3.tclに保存してください。|
 
 ## ボードの確認
@@ -16,7 +17,7 @@ rv3/bd3 デザイン作成プロンプト集
 |----|----|
 |ボード選択|Digilent Arty A7-100Tを使います。このボードにはどのFPGAが搭載されていますか？FPGA以外にはどのようなパーツが搭載されていますか？|
 |端子配置|ボードのXDC をダウンロードしsrc/board.xdcに保存してください。クロック、外部端子の接続情報は十分にありますか？|
-|workspace|workspaceをworkspaceはC:\cygwin64\home\kikkawa\src\rossrv32にします。|
+|workspace|workspaceをC:\cygwin64\home\kikkawa\src\rossrv32にします。|
 
 ## デザインの実装
 
@@ -25,7 +26,7 @@ rv3/bd3 デザイン作成プロンプト集
 |プロジェクト|vivadoのプロジェクトrv3を作成しblock design bd3を準備してください。デザインを数ステップに分けてデザインを行います。validate、動作検証はデザインが終了するまで待ってください。|
 |RISC-Vコア|picorv32ディレクトリが無いのであればGitHub（YosysHQ/picorv32）からcloneしてください。既にある場合はcloneしません。picorv32/picorv32.vを参照でプロジェクトに追加してください。|
 |クロック|Clocking Wizardを追加し、入力はボードの標準、出力は、picorv32、AXI、BRAM用に200MHzを供給します。他のIPで独立したクロックが必要な場合はclock wizardの出力を追加してください。Clocking WizardのリセットはHighアクティブにします。外部ポートに相応しい属性を設定します。これから作成するデザインは200MHzでは動作しないと思われますが、その対処は後で行います。|
-|リセット|Processor System Reset（proc_sys_reset_0）を追加し、lockedを受けます。clockは仮にclock wizardの200MHzで駆動します。ボードからリセットを取り込み、clock wizardとsystem resetに供給します。今後追加する他のIPは、System Resetでリセットします。外部ポートに相応しい属性を設定します。|
+|リセット|Processor System Resetを追加し、lockedを受けます。clockは仮にclock wizardの200MHzで駆動します。ボードからリセットを取り込み、clock wizardとsystem resetに供給します。今後追加する他のIPは、System Resetでリセットします。外部ポートに相応しい属性を設定します。|
 |SRAM|Block Memory GeneratorでBRAMをrami,ramd,ramaの3つを作成します。３つともSingle Port RAM、データ 32bit、1024 word、出力レジスタなし、ENAピンありにします。ramiは読みだし専用picorv32に直接接続、src/rami.coeで初期化し、残りは0x0000_006f（jmp PC+0）で埋めます。ramdはバイト単位の書き込み可能picorv32に直接接続、src/ramd.coeで初期化し、残りは0x0000_0000で埋めます。ramaは、AXIにBRAM contoler 経由で接続します。|
 |AXIバス|Xilinx SmartConnectを1つ追加します。CPUにつながるスレーブ側ポートを1つ、I/Oにつながるマスター側ポートを７つ用意します。|
 |コア接続|CPUコアには、rami、ramdとAXIを接続します。接続方法を(1)rami、ramd、(2)AXI、(3)無効なメモリアクセス処理、(4)データコンフリクト回避、(5)端子属性処理に分けて説明します。|
